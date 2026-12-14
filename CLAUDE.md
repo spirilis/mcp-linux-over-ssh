@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-An MCP server (protocol **2026-07-28**, on `github.com/spirilis/generic-go-mcp` v0.14.1) that runs commands on *remote* hosts through long-lived SSH shell sessions. It has two transports, chosen by `server.mode`: **stdio**, for the one MCP client that launched it, and **http**, a network service for callers that present a static bearer token or, for kagent agents, a Substrate actor JWT. HTTP is never anonymous — see "HTTP mode" below — and everything about the session engine is identical under both.
+An MCP server (protocol **2026-07-28**, on `github.com/spirilis/generic-go-mcp` v0.15.1) that runs commands on *remote* hosts through long-lived SSH shell sessions. It has two transports, chosen by `server.mode`: **stdio**, for the one MCP client that launched it, and **http**, a network service for callers that present a static bearer token or, for kagent agents, a Substrate actor JWT. HTTP is never anonymous — see "HTTP mode" below — and everything about the session engine is identical under both.
 
 The defining constraint, from `PLAN.md`: the target is a Privileged Access Management (PAM/PSM) bastion that dispatches on a specially-crafted username, so **any one SSH command can be run exactly once** and SSH multiplexing is unavailable. Everything about the architecture follows from that.
 
@@ -233,6 +233,14 @@ One consequence to keep in mind: **`prompt_regex` can no longer be compiled at l
 - The runtime image is **alpine, not scratch or distroless** — this server's whole job is to hand a command line to `sh -c` and have it exec `ssh`, so it needs a shell, a real SSH client, and a passwd entry for its uid (ssh will not start for a uid it cannot name; the chart therefore pins `runAsUser: 1000`). That costs one `RUN` in the final stage, the only step of a multi-platform build that executes under the target architecture.
 - **A kagent control plane cannot list this server's tools.** It has no actor identity, so its UI shows none; agents list them at run time. A `discover_only` static token is the server's half of the fix; kagent has no way to present one yet. Discover-only *agents* (an allowlist entry granting only listing) are not built.
 - **`require_confirmation` still defaults off while legacy compat is on**, HTTP included. Whether kagent can answer an MRTR elicitation has not been tested.
+
+## The v0.15.1 upgrade (from v0.14.1)
+
+No code change. Most of v0.15.x is OAuth (hashed tokens, refresh rotation, `/revoke`, stricter registration), which this server does not link. What reaches it:
+
+- **`subscriptions/listen` is capped:** 256 URIs per listen, 16 listens per principal (`PrincipalFromContext` is set over HTTP), 1024 in all. Past a cap the oldest listen is closed, never the new one refused. A static token is one principal, so many holders of one token each keeping a listen would close each other's at the 17th; raise `ServerConfig.MaxListensPerPrincipal` if that is ever seen.
+- **MRTR answers are limited to the keys that were asked**, signed into the `requestState`. `run_bash` asks a single key, so nothing changes for it.
+- **A duplicated `Mcp-Name`, `Mcp-Method`, `MCP-Protocol-Version` or `Mcp-Param-*` header is a 400.**
 
 ## The v0.14.1 upgrade (from v0.12.0)
 

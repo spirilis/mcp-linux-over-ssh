@@ -687,3 +687,12 @@ token every live session's URI (inert ids, as for any caller). No image built; n
 - [x] `watchStdin` kept; its comment and the CLAUDE.md pitfall now say why (bounded drain), since the
       listen-at-EOF deadlock is fixed upstream.
 - [x] Docs: CLAUDE.md v0.14.1 section. Versions: app 0.5.2, chart 0.1.2.
+
+## Upgrade to generic-go-mcp v0.15.1 (2026-12-13)
+
+- [x] `go get` v0.15.1 (from v0.14.1), `go mod tidy`. No code change: v0.15.x is mostly OAuth, which this
+      server does not link.
+- [x] CLAUDE.md: v0.15.1 section (listen caps per principal, MRTR answers limited to asked keys,
+      duplicated `Mcp-*` headers are a 400). Versions: app 0.5.3, chart 0.1.3.
+- [x] gofmt, build, vet, `go test -race -count=1 ./...` (225 tests, none skipped), `helm lint`.
+- Not deployed anywhere, so no deploy.
