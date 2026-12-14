@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-An MCP server (protocol **2026-07-28**, on `github.com/spirilis/generic-go-mcp` v0.12.0) that runs commands on *remote* hosts through long-lived SSH shell sessions. It has two transports, chosen by `server.mode`: **stdio**, for the one MCP client that launched it, and **http**, a network service for callers that present a static bearer token or, for kagent agents, a Substrate actor JWT. HTTP is never anonymous — see "HTTP mode" below — and everything about the session engine is identical under both.
+An MCP server (protocol **2026-07-28**, on `github.com/spirilis/generic-go-mcp` v0.14.1) that runs commands on *remote* hosts through long-lived SSH shell sessions. It has two transports, chosen by `server.mode`: **stdio**, for the one MCP client that launched it, and **http**, a network service for callers that present a static bearer token or, for kagent agents, a Substrate actor JWT. HTTP is never anonymous — see "HTTP mode" below — and everything about the session engine is identical under both.
 
 The defining constraint, from `PLAN.md`: the target is a Privileged Access Management (PAM/PSM) bastion that dispatches on a specially-crafted username, so **any one SSH command can be run exactly once** and SSH multiplexing is unavailable. Everything about the architecture follows from that.
 
@@ -229,10 +229,18 @@ One consequence to keep in mind: **`prompt_regex` can no longer be compiled at l
 - **`exit` kills its session.** That shell *is* the session and its SSH command cannot be re-run — but it no longer kills the *server*, which is the one thing multi-session support genuinely softened. The `run_bash` description still warns the model; use `(exit 3)` for a non-zero status, and `end_session` to close one deliberately.
 - **Durations must be written with a unit.** `idle_timeout: 0` fails to unmarshal (`cannot unmarshal !!int 0 into time.Duration`) where `0s` works — yaml.v3 parses `time.Duration` only from a string. The same trap applies to every timeout in the block, and it was live in `config.yaml.example` until testing the shipped example caught it.
 - **`subscriptions/listen` filters by `params.notifications`, not by a `uri`.** A per-resource watch is `{"notifications":{"resourceSubscriptions":["<uri>"]}}`; sending `{"uri": ...}` is silently accepted and matches nothing, because the filter unmarshals to its zero value. Worth remembering when hand-driving the protocol.
-- **Do not adopt the library's documented `<-trans.Done()` shutdown pattern.** It deadlocks against a parked `subscriptions/listen`, which this server actively encourages. See the `main.go` wiring notes; the EOF signal has to stay separate from the drain.
+- **Do not adopt the library's documented `<-trans.Done()` shutdown pattern.** Up to v0.12.0 it deadlocked against a parked `subscriptions/listen`, which this server actively encourages. v0.14.1 ends a listen at stdio EOF, but `Done` still waits for every in-flight tool call, and a `run_bash` can run for a long time. See the `main.go` wiring notes; the EOF signal has to stay separate from the drain, which is bounded.
 - The runtime image is **alpine, not scratch or distroless** — this server's whole job is to hand a command line to `sh -c` and have it exec `ssh`, so it needs a shell, a real SSH client, and a passwd entry for its uid (ssh will not start for a uid it cannot name; the chart therefore pins `runAsUser: 1000`). That costs one `RUN` in the final stage, the only step of a multi-platform build that executes under the target architecture.
 - **A kagent control plane cannot list this server's tools.** It has no actor identity, so its UI shows none; agents list them at run time. A `discover_only` static token is the server's half of the fix; kagent has no way to present one yet. Discover-only *agents* (an allowlist entry granting only listing) are not built.
 - **`require_confirmation` still defaults off while legacy compat is on**, HTTP included. Whether kagent can answer an MRTR elicitation has not been tested.
+
+## The v0.14.1 upgrade (from v0.12.0)
+
+v0.13.x adds MCP Tasks and continuation hooks (not used here; no tool opts in), hides a legacy client's elicitation, sampling and roots from tools (consistent with `require_confirmation` defaulting off under compat), turns a store outage into a 503 (no OAuth store here), and answers a handler panic on stdio with -32603 instead of exiting. v0.14.0 adds the file OAuth store (not linked). What reaches this server in v0.14.1:
+
+- **Legacy sessions are bound to their caller.** `compat.Config.PrincipalFromContext` is the same function as `ServerConfig`'s: over HTTP a pre-2026-07-28 session belongs to whoever ran its `initialize` (16 per caller), and to anyone else its id answers 404, exactly like an unknown one. Nil on stdio, which has one caller. `TestHTTPLegacySessionBelongsToItsCaller` pins it, and fails without the binding.
+- **One `GET` stream per legacy session** (a newer one ends the older), `initialize` params capped at 32 KiB.
+- **`subscriptions/listen` returns at stdio EOF** (`transport.InputClosed`). `watchStdin` stays, for the bounded drain; see the pitfall above.
 
 ## The v0.12.0 upgrade
 

@@ -830,3 +830,32 @@ func TestHTTPLegacyStreamStillHearsItsOwnSessions(t *testing.T) {
 	})
 	c.tool("end_session", map[string]any{"session_id": id})
 }
+
+// A legacy session belongs to the caller that ran its initialize (compat.Config's
+// PrincipalFromContext, generic-go-mcp v0.14.1): to anyone else its id is unknown, so they
+// can neither use it nor end it.
+func TestHTTPLegacySessionBelongsToItsCaller(t *testing.T) {
+	s := newHTTPServer(t, "kagent/*")
+	owner := s.caller("kagent/helper", "conversation-1")
+	owner.handshake()
+	other := s.caller("kagent/helper", "conversation-2")
+	other.legacy = owner.legacy
+
+	if r := other.post("tools/list", nil); r.status != http.StatusNotFound {
+		t.Errorf("another caller using the session: %d, want 404", r.status)
+	}
+	req, _ := http.NewRequest(http.MethodDelete, s.url+"/mcp", nil)
+	req.Header.Set("Authorization", "Bearer "+other.token)
+	req.Header.Set("Mcp-Session-Id", owner.legacy)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("another caller ending the session: %d, want 404", resp.StatusCode)
+	}
+	if r := owner.post("tools/list", nil); r.status != http.StatusOK || r.Error != nil {
+		t.Errorf("owner after the other's attempts: %d %+v", r.status, r.Error)
+	}
+}

@@ -8,5 +8,5 @@ description: >-
   optional TLS on the pod itself or at the Gateway via cert-manager, and
   Agent Skills served from ConfigMaps or straight from values.
 type: application
-version: 0.1.1
-appVersion: "0.5.1"
+version: 0.1.2
+appVersion: "0.5.2"

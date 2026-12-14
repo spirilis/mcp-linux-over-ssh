@@ -678,3 +678,12 @@ token's legacy GET stream is pinned silent in `TestHTTPNotificationsStayWithThei
 Not done: discover-only *agents* (an actor_jwt allowlist entry granting only listing);
 kagent cannot present a discover-only token yet. `resources/list` shows a discover-only
 token every live session's URI (inert ids, as for any caller). No image built; no tag.
+
+## Upgrade to generic-go-mcp v0.14.1 (2026-12-13)
+
+- [x] `go get` v0.14.1 (from v0.12.0), `go mod tidy`; build, vet and the race suite pass untouched.
+- [x] `compat.Config.PrincipalFromContext = serverCfg.PrincipalFromContext`: legacy sessions belong to
+      their caller over HTTP. `TestHTTPLegacySessionBelongsToItsCaller` (verified failing without it).
+- [x] `watchStdin` kept; its comment and the CLAUDE.md pitfall now say why (bounded drain), since the
+      listen-at-EOF deadlock is fixed upstream.
+- [x] Docs: CLAUDE.md v0.14.1 section. Versions: app 0.5.2, chart 0.1.2.

@@ -38,7 +38,7 @@ import (
 
 const (
 	serverName    = "mcp-linux-over-ssh"
-	serverVersion = "0.5.1"
+	serverVersion = "0.5.2"
 
 	// listTTLMs is the cache hint on tools/list and resources/list. The library defaults
 	// it to five minutes, which suited a fixed catalog; the resource catalog now gains and
@@ -378,6 +378,9 @@ func assemble(cfg *config.Config, mgr *session.Manager, owner tools.OwnerFunc, r
 		overlay := compat.New(handlerInner, compat.Config{
 			SessionTTL: cfg.LegacyCompatSessionTTL(),
 			ServerInfo: mcp.Implementation{Name: serverName, Version: serverVersion},
+			// Over HTTP a legacy session belongs to the caller that opened it (16 each, by
+			// default): to anyone else its id is unknown. Nil on stdio, one anonymous caller.
+			PrincipalFromContext: serverCfg.PrincipalFromContext,
 		})
 		handlerInner = overlay
 		legacySessions = overlay.LegacySessions()
@@ -468,9 +471,11 @@ func (d *drainingHandler) waitIdle(quiet, grace time.Duration) {
 // only when the transport's context is cancelled — which nothing but Stop does. A client that
 // subscribes and then closes stdin would therefore never trip Done, and this server invites
 // exactly that: every session publishes a status resource whose updates are worth watching.
-// Verified against v0.8.1, and the transport is byte-identical in v0.11.1; the deadlock is
-// real, not theoretical. Keeping the EOF signal
-// separate from the drain is what makes stdin EOF prompt regardless of what is parked.
+// Verified against v0.8.1 through v0.12.0. Since generic-go-mcp v0.14.1 a listen returns at
+// stdio EOF (transport.InputClosed), so Done would now close, but only once every in-flight
+// tool call had returned, and a run_bash command can run for a long time. Keeping the EOF
+// signal separate from the drain is what bounds shutdown (drainGrace, then Stop) regardless
+// of what is still running.
 //
 // What the upgrade did buy is NewStdioTransportWithStreams: the read end is now passed to the
 // transport as an argument instead of being smuggled in by reassigning the os.Stdin global
